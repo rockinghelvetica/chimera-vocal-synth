@@ -44,6 +44,19 @@ export const CREATURE_VISUALS: Record<string, CreatureVisual> = {
     tubeScale: 1.3,
     sources: [{ key: "glottis", at: [30, -2], label: "Larynx" }],
   },
+  // a placeholder head-and-neck profile (the artwork is still to be drawn)
+  "cat": {
+    view: { x0: -14, x1: 13, y0: -11, y1: 11 },
+    silhouette: [[-12, -9.5], [-4, -8], [0, -5.5], [3, -3.2], [7, -2.6], [9.6, -1.4], [10.2, 0.2], [9.8, 1.6], [8, 3.2], [7, 5], [6.2, 6.6], [6.6, 9.4], [3.6, 7.6], [1.5, 7.8], [0.2, 9.8], [-1.2, 6.6], [-3, 4], [-5.5, 1], [-9, -1], [-13, -2]],
+    parts: [{ shade: 0.15, pts: [[6.2, 3.6], [6.9, 4.1], [7.6, 3.6], [6.9, 3.1]] }],
+    tubes: [
+      { tube: "trachea", path: [[-8.5, -5.5], [-4, -3.6], [0, -1.6]], label: "Trachea" },
+      { tube: "pharynx", path: [[0, -1.6], [1.6, -0.4], [3, 0.4]], label: "Pharynx" },
+      { tube: "oral", path: [[3, 0.4], [6, 0.3], [9.6, 0]], label: "Mouth" },
+    ],
+    tubeScale: 2.2,
+    sources: [{ key: "glottis", at: [0, -1.6], label: "Larynx" }],
+  },
   "alligator": {
     view: { x0: -120, x1: 120, y0: -40, y1: 40 },
     silhouette: [[-118, 2], [-90, -4], [-60, -8], [-30, -14], [0, -16], [30, -14], [50, -10], [70, -8], [95, -5], [114, -3], [118, 0], [115, 3], [98, 5], [75, 7], [52, 9], [40, 12], [20, 14], [-10, 14], [-40, 11], [-70, 7], [-100, 4]],

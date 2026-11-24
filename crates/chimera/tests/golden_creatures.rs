@@ -192,14 +192,18 @@ fn preview_telemetry_serialises_like_typescript() {
         assert_key_order(name, &text, &params);
         seen += 1;
     }
-    assert_eq!(seen, CREATURES.len());
+    // creatures added after the TypeScript engine was retired (the cat) have no fixture
+    assert_eq!(seen, load("creature-units")["defs"].as_array().unwrap().len());
 }
 
 #[test]
 fn defs_serialise_like_typescript() {
     let u = load("creature-units");
     let text = serde_json::to_string(&*CREATURES).unwrap();
-    let got: Value = serde_json::from_str(&text).unwrap();
+    let all: Value = serde_json::from_str(&text).unwrap();
+    // only the creatures the TypeScript engine had: one added since (the cat) has no fixture
+    let had = |d: &Value| u["defs"].as_array().unwrap().iter().any(|r| r["id"] == d["id"]);
+    let got = Value::Array(all.as_array().unwrap().iter().filter(|d| had(d)).cloned().collect());
     assert!(same_json(&got, &u["defs"]), "defs differ\n{got}\n{}", u["defs"]);
     assert_key_order("def", &text, &["id", "name", "latin", "group", "blurb", "role", "oversample"]);
 }
