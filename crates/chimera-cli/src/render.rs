@@ -720,8 +720,23 @@ pub fn beatbox(ctx: &Ctx, a: &[String]) -> Result<(), String> {
 }
 
 /// A creature's sustained note and calls; level, stability and pitch.
-/// `render creature [creatureId] [outdir]`
+/// `render creature [creatureId] [outdir] [--param key=value]…`: each `--param` sets one of the
+/// creature's controls for the whole render (calls still automate the ones they own).
 pub fn creature(ctx: &Ctx, a: &[String]) -> Result<(), String> {
+    let mut overrides: Vec<(String, f64)> = Vec::new();
+    let mut pos: Vec<String> = Vec::new();
+    let mut it = a.iter();
+    while let Some(x) = it.next() {
+        if x == "--param" {
+            let kv = it.next().ok_or("--param needs key=value")?;
+            let (k, v) = kv.split_once('=').ok_or_else(|| format!("--param {kv}: expected key=value"))?;
+            let v: f64 = v.parse().map_err(|_| format!("--param {kv}: {v} is not a number"))?;
+            overrides.push((k.to_string(), v));
+        } else {
+            pos.push(x.clone());
+        }
+    }
+    let a = &pos[..];
     let id = arg(a, 0, "songbird");
     let out_dir = arg(a, 1, "out/creatures");
     let def = creature_by_id(id).ok_or_else(|| {
@@ -734,7 +749,17 @@ pub fn creature(ctx: &Ctx, a: &[String]) -> Result<(), String> {
                 .join(", ")
         )
     })?;
-    let mut v = CreatureVoice::new(def, FS, &[]);
+    let mut initial: Vec<(usize, f64)> = Vec::new();
+    for (k, x) in &overrides {
+        let i = def.param_index(k).ok_or_else(|| {
+            format!(
+                "{id} has no param {k}; have {}",
+                def.params.iter().map(|p| p.key).collect::<Vec<_>>().join(", ")
+            )
+        })?;
+        initial.push((i, *x));
+    }
+    let mut v = CreatureVoice::new(def, FS, &initial);
     let mut out: Vec<f32> = Vec::new();
     let t = Instant::now();
     let render_for =
@@ -775,7 +800,7 @@ pub fn creature(ctx: &Ctx, a: &[String]) -> Result<(), String> {
         );
         pitch_report = format!(
             "target {} Hz, measured {} Hz (aperiodicity {})",
-            num(p.default),
+            num(def.params.iter().position(|q| q.key == p.key).map_or(p.default, |i| v.performer()[i])),
             fixed(est.f0, 1),
             fixed(est.aperiodicity, 2)
         );
