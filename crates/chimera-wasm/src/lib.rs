@@ -516,6 +516,23 @@ pub unsafe extern "C" fn engine_play_call(h: *mut Handle, index: usize, pitch: f
     handle!(h).engine.play_call(index, opt(pitch), opt(amp));
 }
 
+/// Play the creature's call `index` as a note: `rate` runs it faster (NaN: as written), and
+/// `held` != 0 makes it wait at its hold point until `engine_release_call`.
+///
+/// # Safety
+/// `h` must be a live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_play_call_as(h: *mut Handle, index: usize, pitch: f64, amp: f64, rate: f64, held: u32) {
+    handle!(h).engine.play_call_as(index, opt(pitch), opt(amp), opt(rate).unwrap_or(1.0), held != 0);
+}
+
+/// # Safety
+/// `h` must be a live handle.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn engine_release_call(h: *mut Handle) {
+    handle!(h).engine.release_call();
+}
+
 /// # Safety
 /// `h` must be a live handle.
 #[unsafe(no_mangle)]

@@ -26,7 +26,9 @@ export type ToWorklet =
   /** switch the active voice: "human" or a creature id */
   | { type: "creature"; id: string; params?: Record<string, number> }
   | { type: "cparams"; values: Record<string, number> }
-  | { type: "call"; id: string; pitch?: number; amp?: number }
+  /** play a call; `held` makes it wait at its hold point (if it has one) until "releaseCall" */
+  | { type: "call"; id: string; pitch?: number; amp?: number; rate?: number; held?: boolean }
+  | { type: "releaseCall" }
   | { type: "stopCall" }
   /** beatbox sequencer: any subset of its state */
   | { type: "beat"; steps?: (BeatStep | null)[]; bpm?: number; swing?: number; playing?: boolean; preset?: string | null }

@@ -82,8 +82,28 @@ call pitches further (male meows peak nearer 370 Hz, females nearer 600 Hz).
 
 ## Toward singing
 
-- Calls carry a `pitch_ref`, and the keyboard path scales call pitches to the played note, so the
-  Bestiary keyboard should already play pitched meows.
-- The Sing tab (lyrics and piano roll) is wired to the human airway only. A meow song needs a
-  note-to-call mapping: pick mew, meow or a held "maaa" by note length, stretch the gesture to the
-  note duration, and place the nasal onset before the beat as the human singer does consonants.
+The target (a sample the user supplied; not in git) is a tune on F#4 to C#5 (369-557 Hz) of
+meows mostly 0.1-0.5 s long. Each sits flat on its note, within about 10 cents, with a 0.1 s
+scoop in and a drop at the end, and opens bright in its last third. The plan: one cat per note
+(a choir, so no single airway has to do anything impossible), and get the single note right first.
+
+Done:
+
+- Calls can be played as notes (`CreatureVoice::play_call_as`): a `rate` runs the call's time
+  faster or slower, and a `held` call waits at its hold point (`CallDef::hold`) until
+  `release_call`. `CallDef::fit(dur)` gives the rate and hold for a note of a given length.
+- The cat's `sing` call ("Sung meow"): flat on the note (pitch_ref 440), a short scoop, the
+  mouth opening late, hold point on the open "ah", the pitch dropping as the mouth shuts.
+- In the Bestiary, a key holds its call until the keys are let go (set the Keys menu to
+  "Sung meow"). The call buttons play as before.
+- `chimera render creature cat out --call sing --notes "A4:0.5 F#4:0.5 -:0.3 A4:2.0"` renders a
+  tune (`out/cat-notes.wav`), one voice.
+
+Not done:
+
+- Voices. The engine runs one creature at a time, so consecutive notes cut each other off and
+  nothing overlaps. A song needs several cat voices mixed, live or rendered offline.
+- A note-to-call mapping and a sequencer or song format; placing the "m" before the beat.
+- The held "ah" is static (no vibrato or drift). The keys always play at rate 1, so a tap is
+  about half a second; the speed is only reachable from the CLI's note lengths.
+- Variants ("mmmmeow", a bare "ow").

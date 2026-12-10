@@ -320,8 +320,13 @@ export class AudioEngine {
     this.scheduleFlush();
   }
 
-  playCall(id: string, pitch?: number, amp?: number): void {
-    this.send({ type: "call", id, pitch, amp });
+  /** `held`: the call waits at its hold point (if it has one) until `releaseCall`. */
+  playCall(id: string, pitch?: number, amp?: number, held?: boolean): void {
+    this.send({ type: "call", id, pitch, amp, held });
+  }
+
+  releaseCall(): void {
+    this.send({ type: "releaseCall" });
   }
 
   stopCall(): void {

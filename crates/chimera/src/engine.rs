@@ -195,9 +195,23 @@ impl Engine {
         }
     }
 
+    /// Play a call as a note: see [`CreatureVoice::play_call_as`].
+    pub fn play_call_as(&mut self, call: usize, pitch: Option<f64>, amp: Option<f64>, rate: f64, held: bool) {
+        if let Some(c) = self.creature.as_mut() {
+            c.play_call_as(call, pitch, amp.unwrap_or(1.0), rate, held);
+        }
+    }
+
     pub fn stop_call(&mut self) {
         if let Some(c) = self.creature.as_mut() {
             c.stop_call();
+        }
+    }
+
+    /// Let go of a held call (it plays to its end).
+    pub fn release_call(&mut self) {
+        if let Some(c) = self.creature.as_mut() {
+            c.release_call();
         }
     }
 

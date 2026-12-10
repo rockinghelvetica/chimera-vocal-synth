@@ -792,14 +792,22 @@ pub fn beatbox(ctx: &Ctx, a: &[String]) -> Result<(), String> {
 }
 
 /// A creature's sustained note and calls; level, stability and pitch.
-/// `render creature [creatureId] [outdir] [--param key=value]…`: each `--param` sets one of the
-/// creature's controls for the whole render (calls still automate the ones they own).
+/// `render creature [creatureId] [outdir] [--param key=value]… [--call id --notes "A4:0.5 -:0.25 …"]`:
+/// each `--param` sets one of the creature's controls for the whole render (calls still automate
+/// the ones they own). `--notes` plays one call as a tune instead (written to `<id>-notes.wav`):
+/// each note is `pitch:seconds`, the pitch a note name or Hz, `-` a rest; the call is fitted to
+/// each note's length ([`CallDef::fit`]).
 pub fn creature(ctx: &Ctx, a: &[String]) -> Result<(), String> {
     let mut overrides: Vec<(String, f64)> = Vec::new();
     let mut pos: Vec<String> = Vec::new();
+    let (mut notes_call, mut notes): (Option<String>, Option<String>) = (None, None);
     let mut it = a.iter();
     while let Some(x) = it.next() {
-        if x == "--param" {
+        if x == "--call" {
+            notes_call = Some(it.next().ok_or("--call needs a call id")?.clone());
+        } else if x == "--notes" {
+            notes = Some(it.next().ok_or("--notes needs \"A4:0.5 -:0.25 …\"")?.clone());
+        } else if x == "--param" {
             let kv = it.next().ok_or("--param needs key=value")?;
             let (k, v) = kv.split_once('=').ok_or_else(|| format!("--param {kv}: expected key=value"))?;
             let v: f64 = v.parse().map_err(|_| format!("--param {kv}: {v} is not a number"))?;
@@ -844,6 +852,32 @@ pub fn creature(ctx: &Ctx, a: &[String]) -> Result<(), String> {
             }
             start..start + n
         };
+    if let Some(tune) = notes {
+        let call_id = notes_call.as_deref().unwrap_or(def.calls.first().map_or("", |c| c.id));
+        let ci = def.call_index(call_id).ok_or_else(|| {
+            format!("{id} has no call {call_id}; have {}", def.calls.iter().map(|c| c.id).collect::<Vec<_>>().join(", "))
+        })?;
+        let call = &def.calls[ci];
+        for tok in tune.split_whitespace() {
+            let (p, d) = tok.split_once(':').ok_or_else(|| format!("--notes {tok}: expected pitch:seconds"))?;
+            let dur: f64 = d.parse().map_err(|_| format!("--notes {tok}: {d} is not a number"))?;
+            if p == "-" {
+                render_for(&mut v, &mut out, dur);
+                continue;
+            }
+            let hz = note_hz(p).ok_or_else(|| format!("--notes {tok}: {p} is not a note name or Hz"))?;
+            let (rate, hold) = call.fit(dur);
+            v.play_call_as(ci, Some(hz), 1.0, rate, true);
+            render_for(&mut v, &mut out, hold);
+            v.release_call();
+            render_for(&mut v, &mut out, dur - hold);
+        }
+        render_for(&mut v, &mut out, 0.4);
+        let file = format!("{out_dir}/{id}-notes.wav");
+        ctx.write_wav(&file, &out)?;
+        println!("{}, {call_id}: {} s  peak {}  → {file}", def.name, fixed(out.len() as f64 / FS, 2), fixed(peak(&out), 3));
+        return Ok(());
+    }
     // sustained note at the default pitch
     let pitch_param = def.params.iter().find(|p| p.role == Some(ParamRole::Pitch));
     let voices = def.param_index("voices");
@@ -1021,4 +1055,31 @@ mod tests {
             assert_eq!(notes.len(), song.notes.len(), "{}", song.name);
         }
     }
+}
+
+/// A note name (`A4`, `F#4`, `Bb3`) or a number of Hz.
+fn note_hz(s: &str) -> Option<f64> {
+    if let Ok(hz) = s.parse::<f64>() {
+        return (hz > 0.0).then_some(hz);
+    }
+    let mut c = s.chars();
+    let semis = match c.next()?.to_ascii_uppercase() {
+        'C' => 0,
+        'D' => 2,
+        'E' => 4,
+        'F' => 5,
+        'G' => 7,
+        'A' => 9,
+        'B' => 11,
+        _ => return None,
+    };
+    let rest = c.as_str();
+    let (acc, oct) = match rest.chars().next()? {
+        '#' => (1, &rest[1..]),
+        'b' => (-1, &rest[1..]),
+        _ => (0, rest),
+    };
+    let oct: i32 = oct.parse().ok()?;
+    let midi = 12 * (oct + 1) + semis + acc;
+    Some(440.0 * chimera::math::pow(2.0, (midi - 69) as f64 / 12.0))
 }

@@ -27,6 +27,7 @@ usage: chimera <command> [args] [--float]
                  --artic also writes the articulators at 100 Hz)
   render beatbox [outdir] [preset name | pattern] [male|female|child] [bpm] [bars]
   render creature [creatureId] [outdir] [--param key=value]…  (a control held for the whole render)
+                 [--call id --notes \"A4:0.5 -:0.25 …\"]  (one call played as a tune: pitch:seconds, - a rest)
   render vowels  [male|female|child] [out]
   syllables      \"lyrics\" [en|tr|fi]  (what the language front ends read: one JSON syllable per sung
                  note; tr/fi read Latin script as Turkish or Finnish)

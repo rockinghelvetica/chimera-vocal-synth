@@ -60,7 +60,7 @@ interface State {
   cparams: Record<string, Record<string, number>>;
   setCreature: (id: string) => void;
   setCParam: (key: string, v: number) => void;
-  playCall: (id: string, pitch?: number) => void;
+  playCall: (id: string, pitch?: number, held?: boolean) => void;
   /** what the keys do in the bestiary: hold the voice at a pitch (null) or trigger this call */
   keyCall: string | null;
   setKeyCall: (id: string | null) => void;
@@ -297,11 +297,13 @@ export const useStore = create<State>((set, get) => ({
     set((s) => ({ cparams: { ...s.cparams, [id]: { ...(s.cparams[id] ?? {}), [key]: v } } }));
     engine.setCreatureParams({ [key]: v });
   },
-  playCall: (id, pitch) => {
+  playCall: (id, pitch, held) => {
     void get()
       .start()
       .then(() => {
-        if (get().started) engine.playCall(id, pitch);
+        if (!get().started) return;
+        // a key let go while the audio was starting must not leave the call waiting for ever
+        engine.playCall(id, pitch, undefined, held && get().heldNotes.length > 0);
       });
   },
   start: () => {
@@ -384,7 +386,8 @@ export const useStore = create<State>((set, get) => ({
     else if (s.mode === "bestiary") {
       const pp = creatureById(s.creature)?.params.find((p) => p.role === "pitch");
       const f = pp ? creatureKeyHz(midi, pp) : undefined;
-      if (s.keyCall) s.playCall(s.keyCall, f);
+      // a key holds its call (a sung meow waits on its open vowel) until the keys are let go
+      if (s.keyCall) s.playCall(s.keyCall, f, true);
       else if (pp && f) s.setCParam(pp.key, f);
     } else if (s.mode === "beatbox") {
       // keys hum a bass note under the beat (lips shut, nose open); new hum steps take it too
@@ -407,6 +410,7 @@ export const useStore = create<State>((set, get) => ({
       singNoteOff(midi, s.body);
       return;
     }
+    if (s.mode === "bestiary" && s.keyCall && !held.length) engine.releaseCall();
     if (s.mode === "beatbox" && !held.length) s.setArtic({ lipAp: beatReady(s.body).lipAp, velum: NEUTRAL.velum });
     if (held.length) {
       // fall back to the most recent note still held (legato)

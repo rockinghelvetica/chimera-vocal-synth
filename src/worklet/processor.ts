@@ -172,9 +172,12 @@ class ChimeraProcessor extends AudioWorkletProcessor {
       }
       case "call": {
         const i = this.creature ? this.creature.calls.indexOf(m.id) : -1;
-        if (i >= 0) x.engine_play_call(h, i, m.pitch ?? NaN, m.amp ?? NaN);
+        if (i >= 0) x.engine_play_call_as(h, i, m.pitch ?? NaN, m.amp ?? NaN, m.rate ?? NaN, m.held ? 1 : 0);
         break;
       }
+      case "releaseCall":
+        x.engine_release_call(h);
+        break;
       case "stopCall":
         x.engine_stop_call(h);
         break;

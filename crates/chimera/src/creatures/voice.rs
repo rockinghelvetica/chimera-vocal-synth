@@ -98,6 +98,12 @@ struct ActiveCall {
     t0: f64,
     pitch: f64,
     amp: f64,
+    /// how fast the call's own time runs (1: as written)
+    rate: f64,
+    /// the note is still held: the call waits at its hold point (if it has one)
+    held: bool,
+    /// seconds spent waiting at the hold point
+    waited: f64,
 }
 
 const DEFAULT_GATE_TIMES: GateTimes = GateTimes { attack: 0.012, release: 0.06 };
@@ -233,6 +239,13 @@ impl CreatureVoice {
     /// Play call `call` (an index into the def's calls; others are ignored); `pitch` scales the
     /// call's pitch params relative to its reference. (`amp` defaulted to 1 in TS.)
     pub fn play_call(&mut self, call: usize, pitch: Option<f64>, amp: f64) {
+        self.play_call_as(call, pitch, amp, 1.0, false);
+    }
+
+    /// [`play_call`](Self::play_call) as a played note: `rate` runs the call's own time faster
+    /// (> 1) or slower, and a `held` call waits at its hold point ([`CallDef::hold`]; a call
+    /// without one plays through) until [`release_call`](Self::release_call).
+    pub fn play_call_as(&mut self, call: usize, pitch: Option<f64>, amp: f64, rate: f64, held: bool) {
         let Some(def) = self.def.calls.get(call) else { return };
         let r = def.pitch_ref.unwrap_or(0.0);
         self.end_call();
@@ -242,7 +255,8 @@ impl CreatureVoice {
         };
         self.fired.clear();
         self.fired.resize(def.plan.keys.len(), false);
-        self.call = Some(ActiveCall { call, t0: self.clock, pitch, amp });
+        let rate = if rate.is_finite() && rate > 0.0 { js_min(8.0, js_max(0.125, rate)) } else { 1.0 };
+        self.call = Some(ActiveCall { call, t0: self.clock, pitch, amp, rate, held, waited: 0.0 });
     }
 
     /// [`play_call`](Self::play_call) by call id (a lookup; no allocation).
@@ -254,6 +268,13 @@ impl CreatureVoice {
 
     pub fn stop_call(&mut self) {
         self.end_call();
+    }
+
+    /// Let go of a held call: it leaves its hold point and plays to its end.
+    pub fn release_call(&mut self) {
+        if let Some(c) = self.call.as_mut() {
+            c.held = false;
+        }
     }
 
     /// End the active call and hand its parameters back to the performer.
@@ -274,9 +295,18 @@ impl CreatureVoice {
 
     /// Evaluate the active call's automation at the current clock (writes into targets).
     fn eval_call(&mut self) {
-        let Some(c) = self.call else { return };
-        let t = self.clock - c.t0;
+        let Some(mut c) = self.call else { return };
         let def = self.def;
+        // (as written and never held, this is `clock - t0` to the bit)
+        let mut t = (self.clock - c.t0 - c.waited) * c.rate;
+        if c.held
+            && let Some(hold) = def.calls[c.call].hold
+            && t >= hold
+        {
+            c.waited = self.clock - c.t0 - hold / c.rate;
+            t = hold;
+            self.call = Some(c);
+        }
         let plan = &def.calls[c.call].plan;
         let keys = &plan.keys;
         let last = &keys[keys.len() - 1];

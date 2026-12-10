@@ -185,6 +185,24 @@ pub fn def() -> CreatureDef {
                     k(0.95, &[("gate", 0.0), ("pitch", 290.0), ("mouth", 0.05)]),
                 ],
             ),
+            // the meow as a sung note: the pitch sits on the note (a short scoop in, a drop as the
+            // mouth shuts), the mouth opens late, and it waits on the open "ah" while the note is held
+            CallDef::new(
+                "sing",
+                "Sung meow",
+                "A meow on one note: hold it on the open ah, let go for the ow",
+                Some(440.0),
+                vec![
+                    k(0.0, &[("gate", 1.0), ("pitch", 414.0), ("mouth", 0.0), ("nasal", 1.0), ("tongue", 0.1), ("bright", 0.5), ("trill", 0.0), ("breathy", 0.1), ("rough", 0.0)]),
+                    k(0.05, &[("pitch", 440.0), ("mouth", 0.05), ("nasal", 1.0)]).curve(Curve::Exp),
+                    k(0.14, &[("mouth", 0.4), ("nasal", 0.3), ("tongue", 0.1), ("bright", 0.5)]),
+                    k(0.3, &[("pitch", 440.0), ("mouth", 1.0), ("nasal", 0.15), ("tongue", 0.95), ("bright", 0.8)]),
+                    k(0.38, &[("pitch", 440.0)]),
+                    k(0.5, &[("gate", 1.0), ("pitch", 365.0), ("mouth", 0.08), ("nasal", 0.4), ("tongue", 1.0), ("bright", 0.6), ("breathy", 0.25)]).curve(Curve::Exp),
+                    k(0.56, &[("gate", 0.0)]),
+                ],
+            )
+            .hold(0.3),
             CallDef::new(
                 "mew",
                 "Mew",

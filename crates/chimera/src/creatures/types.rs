@@ -167,13 +167,37 @@ pub struct CallDef {
     /// pitch params in the call are scaled by playedPitch / pitchRef when triggered from the keys
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pitch_ref: Option<f64>,
+    /// where (s) the call waits while its note is held, then plays on from when it is let go
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hold: Option<f64>,
     #[serde(skip)]
     pub plan: CallPlan,
 }
 
 impl CallDef {
     pub fn new(id: &'static str, name: &'static str, hint: &'static str, pitch_ref: Option<f64>, keys: Vec<CallKey>) -> Self {
-        CallDef { id, name, hint, keys, pitch_ref, plan: CallPlan::default() }
+        CallDef { id, name, hint, keys, pitch_ref, hold: None, plan: CallPlan::default() }
+    }
+    pub fn hold(mut self, t: f64) -> Self {
+        self.hold = Some(t);
+        self
+    }
+    /// The call's length as written (s): its last key.
+    pub fn length(&self) -> f64 {
+        self.keys.last().map_or(0.0, |k| k.t)
+    }
+    /// How to play the call as a note `dur` seconds long: the rate, and how long to hold it
+    /// before letting go. A note shorter than the call runs it faster; a longer one waits at the
+    /// hold point (a call without one just plays as written).
+    pub fn fit(&self, dur: f64) -> (f64, f64) {
+        let len = self.length();
+        if dur <= 0.0 || len <= 0.0 {
+            return (1.0, 0.0);
+        }
+        if dur < len {
+            return (len / dur, self.hold.unwrap_or(len) * dur / len);
+        }
+        (1.0, self.hold.map_or(0.0, |h| h + dur - len))
     }
 
     fn resolve(&mut self, params: &[ParamDef], events: &[&'static str]) {
