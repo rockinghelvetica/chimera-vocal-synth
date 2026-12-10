@@ -7,7 +7,15 @@ it once the work lands.
 ## Goal
 
 1. A physically modelled cat voice in the existing engine (in progress).
-2. Later: drive it from note input so each note is a meow variant (not started).
+2. Drive it from note input so each note is a meow variant (keys, note length and held notes
+   work; a choir and a sequencer are not started).
+
+**The target is a pop-song cat, not a field recording.** The physics is there so a note has a
+mouth, a breath and a shape; where a real cat and a singable note disagree, the note wins.
+That means meows sit at the played key (the tune in the reference sample runs 370 to 560 Hz, and
+a 760 Hz peak was heard as too high and synthetic), pitch stays flat enough to carry a melody,
+and sourced anatomy is a starting point for the ear to overrule. Don't spend work making a call
+more lifelike unless it also sounds better in a song.
 
 ## What exists
 
@@ -128,3 +136,20 @@ Not done:
 - A note-to-call mapping and a sequencer or song format; placing the "m" before the beat.
 - The held "ah" is static (no vibrato or drift).
 - Variants ("mmmmeow", a bare "ow").
+
+## The purr
+
+The purr is a separate valve (`creatures/purr.rs`, after upstream PR 123): the folds snap shut
+and release about 25 times a second, driven by the muscle and not by the airflow, so it sounds
+breathing in as well as out. It plugs into the cat at one point (the glottal area in `sample()`)
+and three params: `purr` (the mix), `purrRate`, `breath` (in or out). The param names, the call
+id and `CreatureDef::min_rate` are the same as in that PR, so a later merge lines up.
+
+- Off, it costs one comparison per sample: the valve is not stepped while `purr` is 0. 30 s of
+  meows render bit-identically with and without it, and no slower (4.0 to 5.1 s with, 5.0 to
+  5.6 s without, on a noisy machine).
+- `min_rate: Some(64000.0)` holds the cat's internal rate up on slow devices (a 16 kHz headset
+  ran it at 32 kHz). It changes nothing at 44.1 kHz or above, and nothing for the other creatures.
+- The hiss level followed the internal rate (0.098 RMS at a 48 kHz device, 0.24 at 16 kHz). The
+  cat now scales its own noise gains by `fs/96000`; the engine-wide `compute_noise` is untouched,
+  so the human voice and its goldens don't move. Now 0.098 to 0.112 at 16 to 96 kHz.
