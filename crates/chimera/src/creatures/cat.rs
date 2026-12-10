@@ -5,7 +5,8 @@
 //! with one degree of freedom, and a trill (amplitude pulsing) for the closed-mouth chirrup.
 
 use super::build::{CMH2O, fill_areas};
-use super::mammal::{MammalAirway, MammalSpec, mammal_airway, mammal_noise, step_glottis};
+use super::mammal::{MammalAirway, MammalSpec, mammal_airway, mammal_noise};
+use super::purr::{PurrValve, purr_keys};
 use super::types::{CallDef, CallKey, CreatureDef, CreatureGroup, CreatureSim, Curve, GateTimes, ParamDef};
 use crate::airway::network::{AirwayNetwork, Tube};
 use crate::math::{PI, exp, js_max, js_min, sin};
@@ -20,6 +21,14 @@ const TRILL: usize = 6;
 const PRESSURE: usize = 7;
 const SIZE: usize = 8;
 const TONGUE: usize = 9;
+const PURR: usize = 10;
+const PURR_RATE: usize = 11;
+const BREATH: usize = 12;
+
+/// the purr's glottis between closures (cm²): the cat breathes through it, about half the trachea
+const PURR_AREA: f64 = 0.22;
+/// the in-breath's strength, set so it purrs a little quieter than the out-breath, as cats do
+const PURR_IN_BREATH: f64 = -0.8;
 
 /// pharynx and oral lengths (cm) at size 1; the tubes are built at the smallest size, so every
 /// playable size only lengthens their sections (stable)
@@ -54,6 +63,13 @@ pub struct Cat {
     velum: usize,
     tubes: Vec<(&'static str, Tube)>,
     trill_phase: f64,
+    purr: PurrValve,
+    fs: f64,
+    /// scale on every noise gain, fs/96000: the airway's turbulence is scaled by √(96000/fs)
+    /// (`AirwayNetwork::compute_noise`), which makes the hiss louder the slower the internal rate
+    /// (2.5x at 32 kHz). Found and measured in jamesondh/chimera-vocal-synth#123; the network is
+    /// shared with the human voice, so it is left alone and the cat scales its own gains.
+    noise_rate: f64,
 }
 
 fn create(fs: f64) -> Box<dyn CreatureSim> {
@@ -65,7 +81,7 @@ fn create(fs: f64) -> Box<dyn CreatureSim> {
     g.params.drift = 8.0;
     let velum = a.velum.expect("cat has a velum");
     let tubes = vec![("trachea", a.trachea), ("pharynx", a.pharynx), ("oral", a.oral)];
-    Box::new(Cat { a, velum, tubes, trill_phase: 0.0 })
+    Box::new(Cat { a, velum, tubes, trill_phase: 0.0, purr: PurrValve::default(), fs, noise_rate: fs / 96000.0 })
 }
 
 impl CreatureSim for Cat {
@@ -86,7 +102,9 @@ impl CreatureSim for Cat {
         self.trill_phase += TRILL_RATE * dt;
         self.trill_phase -= self.trill_phase.floor();
         let pulse = 1.0 - p[TRILL] * (0.5 + 0.5 * sin(2.0 * PI * self.trill_phase));
-        a.net.set_fixed_pressure(a.lungs, p[PRESSURE] * CMH2O * gate * pulse);
+        // breath < 0 breathes in: the lungs pull, and only the purr valve still sounds
+        a.net.set_fixed_pressure(a.lungs, p[PRESSURE] * CMH2O * gate * pulse * p[BREATH]);
+        self.purr.set(p[PURR], p[PURR_RATE], self.fs);
         let breathy = p[BREATHY];
         let g = &mut a.glottis_src.params;
         g.f0 = p[PITCH];
@@ -104,7 +122,8 @@ impl CreatureSim for Cat {
         // +1 pulled back and down ("ah": narrow throat, wide mouth)
         let tongue = 2.0 * p[TONGUE] - 1.0;
         let (front, back) = (js_max(0.0, -tongue), js_max(0.0, tongue));
-        a.net.set_port_target(self.velum, 0.02 + 0.3 * p[NASAL]);
+        // a purring cat breathes through its nose
+        a.net.set_port_target(self.velum, 0.02 + 0.3 * js_max(p[NASAL], p[PURR]));
         let ph_areas = fill_areas(a.pharynx, |u| PHARYNX_AREA * exp(TONGUE_FRONT_THROAT * front - TONGUE_BACK_THROAT * back * (0.4 + 0.6 * u)), &mut a.phar_area);
         a.net.set_tube_targets(a.pharynx, ph_areas, Some(PHARYNX_LEN * size), None);
         // the front third of the oral tube is the jaw/lip aperture, tapering to the lip opening.
@@ -128,19 +147,27 @@ impl CreatureSim for Cat {
             &mut a.oral_area,
         );
         a.net.set_tube_targets(a.oral, or_areas, Some(ORAL_LEN * size), None);
-        mammal_noise(a, 3e-6 + 4e-5 * breathy, Some(2e-5 * breathy + HISS_GAIN * breathy * breathy * breathy * breathy));
+        let nr = self.noise_rate;
+        mammal_noise(a, (3e-6 + 4e-5 * breathy) * nr, Some((2e-5 * breathy + HISS_GAIN * breathy * breathy * breathy * breathy) * nr));
     }
     #[inline]
     fn sample(&mut self) -> f64 {
-        step_glottis(&mut self.a);
-        self.a.net.step()
+        let a = &mut self.a;
+        let dp = a.net.p[a.trachea.last_node()] - a.net.p[a.pharynx.first_node()];
+        let folds = a.glottis_src.next(dp);
+        // the purr valve runs only while the purr dial is up
+        let area = if self.purr.on() { self.purr.next(folds, PURR_AREA) } else { folds };
+        a.net.set_port_area(a.glottis, area);
+        a.net.step()
     }
     fn flush_tiny(&mut self) {
         self.a.glottis_src.flush_tiny();
     }
     fn source_state(&self, out: &mut Vec<(&'static str, f64)>) {
         out.clear();
-        out.push(("glottis", js_min(1.0, self.a.glottis_src.area / 0.05)));
+        let mix = self.purr.mix();
+        let area = (1.0 - mix) * self.a.glottis_src.area + mix * self.purr.area * (0.05 / PURR_AREA);
+        out.push(("glottis", js_min(1.0, area / 0.05)));
     }
 }
 
@@ -156,6 +183,7 @@ pub fn def() -> CreatureDef {
         blurb: "A tiny larynx under a 10 cm tract: the meow is the tongue sliding back while the jaw opens and closes, under a rise-fall pitch.",
         role: "Meowed melodies, chirrups, yowling leads",
         oversample: 2,
+        min_rate: Some(64000.0),
         gate_times: Some(GateTimes { attack: 0.02, release: 0.05 }),
         params: vec![
             ParamDef::new("pitch", "Pitch", 120.0, 1600.0, 420.0).unit("Hz").log().smooth(0.012).pitch(),
@@ -168,6 +196,9 @@ pub fn def() -> CreatureDef {
             ParamDef::new("pressure", "Breath pressure", 2.0, 30.0, 10.0).unit("cmH₂O").smooth(0.01),
             ParamDef::new("size", "Body size", SIZE_MIN, 1.6, 1.0).smooth(0.05),
             ParamDef::new("tongue", "Tongue (ee to ah)", 0.0, 1.0, 0.5).smooth(0.03),
+            ParamDef::new("purr", "Meow ↔ purr", 0.0, 1.0, 0.0).smooth(0.04),
+            ParamDef::new("purrRate", "Purr rate", 18.0, 35.0, 25.0).unit("Hz").smooth(0.05),
+            ParamDef::new("breath", "Breath in ↔ out", -1.0, 1.0, 1.0).smooth(0.08),
         ],
         calls: vec![
             CallDef::new(
@@ -214,6 +245,13 @@ pub fn def() -> CreatureDef {
                     k(0.3, &[("gate", 1.0), ("pitch", 640.0), ("mouth", 0.3), ("tongue", 0.55)]),
                     k(0.36, &[("gate", 0.0), ("mouth", 0.1)]),
                 ],
+            ),
+            CallDef::new(
+                "purr",
+                "Purr",
+                "Four breaths, purring out and in, mouth shut",
+                None,
+                purr_keys(&[("gate", 1.0), ("purr", 1.0), ("mouth", 0.0), ("nasal", 1.0), ("breathy", 0.1), ("trill", 0.0), ("rough", 0.0), ("pressure", 9.0), ("breath", 1.0)], "breath", PURR_IN_BREATH, 4),
             ),
             CallDef::new(
                 "mrrp",

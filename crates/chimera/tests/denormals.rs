@@ -261,4 +261,5 @@ fn a_dial_sent_just_above_zero_still_arrives() {
 fn the_cat_dies_to_zero_after_its_yowl_and_chirrup() {
     assert_creature_dies_to_zero_when("cat", Some("yowl"), &[], 40);
     assert_creature_dies_to_zero_when("cat", Some("mrrp"), &[], 40);
+    assert_creature_dies_to_zero_when("cat", Some("purr"), &[], 40);
 }

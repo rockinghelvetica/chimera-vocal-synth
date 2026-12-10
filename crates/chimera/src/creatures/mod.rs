@@ -4,6 +4,7 @@ pub mod build;
 pub mod cat;
 pub mod elephant;
 pub mod mammal;
+pub mod purr;
 pub mod seal;
 pub mod songbird;
 pub mod types;
