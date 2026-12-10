@@ -1,3 +1,4 @@
+import { defaultKeyLen, keyRate } from "./keyLength.ts";
 import { create } from "zustand";
 import { engine } from "../audio/AudioEngine.ts";
 import { inPlugin } from "../audio/pluginBridge.ts";
@@ -60,10 +61,13 @@ interface State {
   cparams: Record<string, Record<string, number>>;
   setCreature: (id: string) => void;
   setCParam: (key: string, v: number) => void;
-  playCall: (id: string, pitch?: number, held?: boolean) => void;
+  playCall: (id: string, pitch?: number, held?: boolean, rate?: number) => void;
   /** what the keys do in the bestiary: hold the voice at a pitch (null) or trigger this call */
   keyCall: string | null;
   setKeyCall: (id: string | null) => void;
+  /** how long a key plays each call (s), by "creature/call"; unset: `defaultKeyLen` */
+  keyLen: Record<string, number>;
+  setKeyLen: (creature: string, call: string, len: number) => void;
   beat: BeatState;
   /** close-mic sound (proximity bass + compression) in beatbox mode */
   mic: boolean;
@@ -224,6 +228,8 @@ export const useStore = create<State>((set, get) => ({
   },
   creature: "songbird",
   cparams: {},
+  keyLen: {},
+  setKeyLen: (creature, call, len) => set((s) => ({ keyLen: { ...s.keyLen, [`${creature}/${call}`]: len } })),
   keyCall: null,
   setKeyCall: (id) => {
     set({ keyCall: id, heldNotes: [] });
@@ -297,13 +303,13 @@ export const useStore = create<State>((set, get) => ({
     set((s) => ({ cparams: { ...s.cparams, [id]: { ...(s.cparams[id] ?? {}), [key]: v } } }));
     engine.setCreatureParams({ [key]: v });
   },
-  playCall: (id, pitch, held) => {
+  playCall: (id, pitch, held, rate) => {
     void get()
       .start()
       .then(() => {
         if (!get().started) return;
         // a key let go while the audio was starting must not leave the call waiting for ever
-        engine.playCall(id, pitch, undefined, held && get().heldNotes.length > 0);
+        engine.playCall(id, pitch, undefined, held && get().heldNotes.length > 0, rate);
       });
   },
   start: () => {
@@ -387,7 +393,11 @@ export const useStore = create<State>((set, get) => ({
       const pp = creatureById(s.creature)?.params.find((p) => p.role === "pitch");
       const f = pp ? creatureKeyHz(midi, pp) : undefined;
       // a key holds its call (a sung meow waits on its open vowel) until the keys are let go
-      if (s.keyCall) s.playCall(s.keyCall, f, true);
+      if (s.keyCall) {
+        const call = creatureById(s.creature)?.calls.find((c) => c.id === s.keyCall);
+        const len = call && (s.keyLen[`${s.creature}/${call.id}`] ?? defaultKeyLen(call));
+        s.playCall(s.keyCall, f, true, call && len ? keyRate(call, len) : undefined);
+      }
       else if (pp && f) s.setCParam(pp.key, f);
     } else if (s.mode === "beatbox") {
       // keys hum a bass note under the beat (lips shut, nose open); new hum steps take it too

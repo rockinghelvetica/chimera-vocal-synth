@@ -330,6 +330,8 @@ export interface CallDef {
   hint: string;
   keys: CallKey[];
   pitchRef?: number;
+  /** where (s) the call waits while its key is held */
+  hold?: number;
 }
 
 /** A creature: the engine's definition joined with its drawing data (src/ui/creatureVisuals.ts). */

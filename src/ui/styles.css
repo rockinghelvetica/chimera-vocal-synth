@@ -2542,6 +2542,22 @@ input[type="range"]::-moz-range-thumb {
   padding: 4px 14px 8px;
 }
 
+/* how long a key plays the chosen call (Bestiary): a one-line slider among the Keys tools, so
+   the keys keep their height */
+.key-length .slider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.key-length .slider label {
+  gap: 10px;
+}
+
+.key-length .slider input {
+  width: 150px;
+}
+
 @media (max-width: 1100px) {
   .right-beatbox {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);

@@ -99,11 +99,32 @@ Done:
 - `chimera render creature cat out --call sing --notes "A4:0.5 F#4:0.5 -:0.3 A4:2.0"` renders a
   tune (`out/cat-notes.wav`), one voice.
 
+- "Note length" beside the Keys menu (`src/ui/keyLength.ts`): how long a key plays the chosen
+  call, from 0.12 s to twice its written length, in 0.04 s steps plus the call's own length. A
+  call with a hold point starts at half length (the sung meow: 0.28 s, an eighth note near
+  107 bpm; the reference tune's notes are mostly 0.1-0.25 s, its exposed meows about 0.5 s).
+  Holding the key still waits at the hold point; the rest then plays at the same rate.
+
+How short a note can be (sung meow on A4, measured, not heard): intact down to 0.14 s; at 0.10 s
+the mouth opens but no longer closes; at 0.07 s it is 40% quieter and rings on to 0.13 s; at
+0.05 s the vowel sweep collapses. The limit is the control smoothing (mouth and tongue 30 ms,
+breath on 20 ms, off 50 ms), not the acoustics: shortening those for the sung call moves the
+floor, with no change to how the sound is made.
+
+Caching, pencilled in (nothing built): speeding up rendered audio is sampling and brings the
+helium shift back, and a fast note costs the same to simulate as a slow one, so caching is not a
+speed tool. Its use is the choir. A sung note is fully determined by (call, pitch, rate, hold
+time, the performer's dials), and the engine is deterministic, so a song's notes can be rendered
+once, off the audio thread, keyed on those values, and mixed as plain buffers: voices then cost
+a mix, not a simulation each. Live playing would still need real voices (about 14% of real time
+each natively at 2x) or a small pool of them. Effects (reverb, chorus, detune between cats) sit
+after the mix either way. All of this is additive: a second voice path beside the engine, which
+keeps the fork close to upstream.
+
 Not done:
 
 - Voices. The engine runs one creature at a time, so consecutive notes cut each other off and
   nothing overlaps. A song needs several cat voices mixed, live or rendered offline.
 - A note-to-call mapping and a sequencer or song format; placing the "m" before the beat.
-- The held "ah" is static (no vibrato or drift). The keys always play at rate 1, so a tap is
-  about half a second; the speed is only reachable from the CLI's note lengths.
+- The held "ah" is static (no vibrato or drift).
 - Variants ("mmmmeow", a bare "ow").

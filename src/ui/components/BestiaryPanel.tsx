@@ -6,7 +6,8 @@ import { useLiveCreature } from "../creatureLive.ts";
 import { Keys, MidiButton } from "./Keys.tsx";
 import { ActionBar, PrimaryButton } from "./ActionBar.tsx";
 import { engine } from "../../audio/AudioEngine.ts";
-import { Menu } from "./Controls.tsx";
+import { Menu, Slider } from "./Controls.tsx";
+import { defaultKeyLen, formatKeyLen, KEY_LEN_MIN, keyLenMax, snapKeyLen } from "../keyLength.ts";
 import { Chip, Screen } from "./Screen.tsx";
 import { EncoderPages, type EncoderPage } from "./Encoder.tsx";
 import { Spectrogram } from "./Spectrogram.tsx";
@@ -89,6 +90,21 @@ function KeysMode({ def }: { def: CreatureDef }) {
   );
 }
 
+/** How long a key plays the chosen call: from the shortest the gesture survives to twice its
+ *  written length. */
+function KeyLength({ def }: { def: CreatureDef }) {
+  const keyCall = useStore((s) => s.keyCall);
+  const call = def.calls.find((c) => c.id === keyCall);
+  const set = useStore((s) => s.keyLen[`${def.id}/${keyCall}`]);
+  const setKeyLen = useStore((s) => s.setKeyLen);
+  if (!call) return null;
+  return (
+    <div className="key-length">
+      <Slider label="Note length" value={set ?? defaultKeyLen(call)} min={KEY_LEN_MIN} max={keyLenMax(call)} onChange={(v) => setKeyLen(def.id, call.id, snapKeyLen(v, call))} format={(v) => formatKeyLen(call, v)} />
+    </div>
+  );
+}
+
 function fmt(v: number, p: CreatureDef["params"][number]): { value: string; unit: string } {
   const digits = p.digits ?? (p.max - p.min <= 2 ? 2 : v < 100 && p.log ? 1 : 0);
   return { value: v.toFixed(digits), unit: p.unit ?? "" };
@@ -138,7 +154,7 @@ export function BestiaryRight() {
       <Screen watch className="s-airway" title="Airway" sub="Each tube unrolled">
         <CreatureTubes />
       </Screen>
-      <Screen className="s-keys s-keys-compact" title="Keys" tools={<>{def && <KeysMode def={def} />}<MidiButton /></>}>
+      <Screen className="s-keys s-keys-compact" title="Keys" tools={<>{def && <KeyLength def={def} />}{def && <KeysMode def={def} />}<MidiButton /></>}>
         <Keys />
       </Screen>
     </div>
